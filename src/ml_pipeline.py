@@ -369,7 +369,7 @@ def _audit_and_train_classifiers(df: pd.DataFrame, features_df: pd.DataFrame) ->
         "why_leaky": (
             "Original pipeline feeds FHS formula inputs (bal_trend [40%], income_regularity [30%], "
             "vel_mean/bal_mean [20%], pct_negative_days [10%], plus fhs_std) from the same 730-day window "
-            "whose FHS mean defines the label. An explicit formula threshold rule recovers 97%+ accuracy without ML."
+            "whose FHS mean defines the label. An explicit formula threshold rule recovers 96.0% accuracy without ML."
         ),
         "verdict": "Original classifier reproduces a deterministic rule from its own components.",
         "same_window_benchmark": {
@@ -629,11 +629,11 @@ def _audit_and_train_classifiers(df: pd.DataFrame, features_df: pd.DataFrame) ->
         "notes": {
             "leakage_prevention": (
                 "Primary audited models train on Year-1 features predicting non-overlapping Year-2 risk_tier = bucket(FHS, [60, 75]) "
-                "with direct FHS subscore inputs excluded. Legacy same-window 96.5% RF result is preserved only inside leakage_audit."
+                "with direct FHS subscore inputs excluded. Legacy same-window 95.5% RF result is preserved only inside leakage_audit."
             ),
             "structural_note": (
                 "Even non-formula features (vel_max, max_drawdown, runway_mean) reflect synthetic segment income/expense scale "
-                "(segment explains 95.1% of FHS variance). The audited risk-tier models primarily identify synthetic segment scale and prior tier."
+                "(segment explains 95.7% of FHS variance). The audited risk-tier models primarily identify synthetic segment scale and prior tier."
             ),
         },
     }

@@ -923,7 +923,7 @@ function renderModelTab(tab, data, container) {
     `;
   } else if (tab === 'clustering') {
     const cl = data.clustering || {};
-    const pcaVars = cl.pca_variance_explained || [0.6203, 0.1007];
+    const pcaVars = cl.pca_variance_explained || [0.642, 0.1016];
     const totalPca = ((pcaVars.reduce((a, b) => a + b, 0)) * 100).toFixed(1);
     const pc1 = (pcaVars[0] * 100).toFixed(1);
     const pc2 = (pcaVars[1] * 100).toFixed(1);
@@ -937,7 +937,7 @@ function renderModelTab(tab, data, container) {
         </div>
         <div class="stat-card">
           <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">BEST SILHOUETTE SCORE</div>
-          <div style="font-size:20px;font-weight:600;color:var(--accent-teal);">${(cl.best_silhouette || 0.526).toFixed(3)}</div>
+          <div style="font-size:20px;font-weight:600;color:var(--accent-teal);">${(cl.best_silhouette || 0.5192).toFixed(3)}</div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Moderate-to-strong cluster separation</div>
         </div>
         <div class="stat-card">
@@ -949,10 +949,10 @@ function renderModelTab(tab, data, container) {
     `;
   } else if (tab === 'statistics') {
     const st = data.statistical_tests || {};
-    const anova = st.anova || { f_statistic: 2735.82, p_value: 0.0, eta_squared: 0.9508 };
-    const spearman = st.spearman || { rho: 0.9579, p_value: 0.0 };
-    const spRho = spearman.rho ?? spearman.correlation ?? 0.9579;
-    const etaPct = ((anova.eta_squared || 0.9508) * 100).toFixed(1);
+    const anova = st.anova || { f_statistic: 3121.6995, p_value: 0.0, eta_squared: 0.9566 };
+    const spearman = st.spearman || { rho: 0.9539, p_value: 0.0 };
+    const spRho = spearman.rho ?? spearman.correlation ?? 0.9539;
+    const etaPct = ((anova.eta_squared || 0.9566) * 100).toFixed(1);
 
     container.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;">
@@ -968,7 +968,7 @@ function renderModelTab(tab, data, container) {
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
             <span style="font-size:12px;color:var(--text-muted);">&eta;&sup2; (Effect Size):</span>
-            <span class="mono font-semibold" style="font-size:12px;color:var(--risk-green);">${(anova.eta_squared || 0.9508).toFixed(4)} (${etaPct}%)</span>
+            <span class="mono font-semibold" style="font-size:12px;color:var(--risk-green);">${(anova.eta_squared || 0.9566).toFixed(4)} (${etaPct}%)</span>
           </div>
           <div style="font-size:11px;color:var(--text-muted);line-height:1.4;">
             Segment membership explains ${etaPct}% of the variance in FHS, confirming large, statistically meaningful differentiation.
@@ -986,7 +986,7 @@ function renderModelTab(tab, data, container) {
             <span class="mono" style="font-size:12px;">${spearman.p_value === 0 ? '< 0.0001' : spearman.p_value.toExponential(2)}</span>
           </div>
           <div style="font-size:11px;color:var(--text-muted);line-height:1.4;">
-            Strong positive monotonic relationship (&rho; = ${spRho.toFixed(3)}) between expense runway and FHS, validating that FHS effectively captures liquidity buffer without circularity.
+            Strong positive monotonic relationship (&rho; = ${spRho.toFixed(3)}) between liquidity runway and FHS; while <code>runway_mean</code> is not one of the 4 weighted FHS terms, both increase monotonically with segment balance scale in the synthetic generator.
           </div>
         </div>
       </div>

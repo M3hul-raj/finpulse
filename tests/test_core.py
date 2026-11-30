@@ -159,7 +159,7 @@ def test_anomaly_detection_returns_list():
 
 
 def test_anomaly_flags_critical_segment():
-    """Segment with yhat_lower < 25 must be flagged as CRITICAL."""
+    """Segment with yhat_lower < 35 must be flagged as CRITICAL."""
     mock_results = {
         "Critical Segment": {
             "historical": pd.Series([30.0] * 100),

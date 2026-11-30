@@ -8,10 +8,10 @@ import pandas as pd
 
 def detect_anomalies(forecast_results: dict) -> list[dict]:
     """
-    Flags segments where:
-    - yhat_lower drops below 60 in next 14 days (critical zone)
-    - OR FHS is declining over the forecast period
-    Returns list of alert dicts.
+    Flags segments where over the 30-day forecast:
+    - yhat_lower drops below 35 at any point (CRITICAL)
+    - OR FHS declines by more than 1.0 point from day 1 to day 30 (WARNING unless CRITICAL)
+    Returns list of alert dicts sorted by min_lower ascending.
     """
     alerts = []
     for seg, data in forecast_results.items():
