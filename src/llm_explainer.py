@@ -103,7 +103,7 @@ def _build_prompt(alert: dict[str, Any]) -> str:
 Segment: {clean['segment']}
 Financial Health Score Day 1: {clean['fhs_day1']} / 100
 Financial Health Score Day 30: {clean['fhs_day30']} / 100
-Worst-case lower bound (next 14 days): {clean['min_lower']} / 100
+Worst-case lower bound (next 30 days): {clean['min_lower']} / 100
 Severity: {clean['severity']}
 FHS Declining: {clean['declining']}
 
