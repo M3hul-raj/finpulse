@@ -15,18 +15,22 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-OUTPUT_DIR = Path("demo")
-OUTPUT_DIR.mkdir(exist_ok=True)
+ROOT_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = ROOT_DIR / "demo"
 
-CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 
 def record():
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    chrome_path = (os.getenv("CHROME_PATH") or "").strip() or None
+    launch_kwargs = {
+        "headless": True,
+        "args": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+    }
+    if chrome_path:
+        launch_kwargs["executable_path"] = chrome_path
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            executable_path=CHROME_PATH,
-            headless=True,
-            args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]
-        )
+        browser = p.chromium.launch(**launch_kwargs)
         
         context = browser.new_context(
             viewport={"width": 1440, "height": 900},
@@ -47,7 +51,7 @@ def record():
         page.mouse.move(400, 200)
         time.sleep(2)
         
-        print("2. Interacting with Stress Slider (Expense Shock)...")
+        print("2. Interacting with Stress Slider (Balance Shock)...")
         slider = page.locator("#shockSlider")
         slider.evaluate("el => { el.value = 15; el.dispatchEvent(new Event('input', { bubbles: true })); }")
         time.sleep(2.5)
@@ -68,9 +72,13 @@ def record():
         page.select_option("#segmentSelect", "Daily Wage")
         time.sleep(2)
         
-        print("4. Viewing Alerts & Recommended Actions...")
+        print("4. Viewing Alerts & Recommended Actions (at 25% balance shock)...")
+        slider.evaluate("el => { el.value = 25; el.dispatchEvent(new Event('input', { bubbles: true })); }")
         page.evaluate("() => document.getElementById('alertsSection').scrollIntoView({ behavior: 'smooth' })")
+        page.wait_for_selector(".alert-card", timeout=30000)
         time.sleep(2.5)
+        slider.evaluate("el => { el.value = 0; el.dispatchEvent(new Event('input', { bubbles: true })); }")
+        time.sleep(1.5)
         
         print("5. Viewing Model Performance Tabs...")
         page.evaluate("() => document.getElementById('modelSection').scrollIntoView({ behavior: 'smooth' })")
