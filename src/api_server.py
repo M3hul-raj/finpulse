@@ -27,7 +27,7 @@ from flask_cors import CORS
 from anomaly import detect_anomalies
 from fhs_calculator import compute_segment_fhs
 from forecaster import forecast_all_segments
-from llm_explainer import explain_all_alerts
+from llm_explainer import explain_all_alerts_with_meta
 
 app = Flask(__name__, static_folder=None)
 CORS(app)
@@ -406,13 +406,14 @@ def api_alerts():
             return jsonify(_cache[alert_cache_key])
 
         alerts = detect_anomalies(forecasts)
-        explanations = explain_all_alerts(alerts)
+        explanations = explain_all_alerts_with_meta(alerts)
 
         result = []
         for alert in alerts:
             seg = str(alert["segment"])
             sev = str(alert["severity"])
             action_tier = "RED" if sev == "CRITICAL" else "AMBER"
+            meta = explanations.get(seg, {})
             result.append({
                 "segment": seg,
                 "severity": sev,
@@ -420,7 +421,10 @@ def api_alerts():
                 "fhs_day30": float(alert["fhs_day30"]),
                 "min_lower": float(alert["min_lower"]),
                 "declining": bool(alert["declining"]),
-                "explanation": str(explanations.get(seg, "")),
+                "explanation": str(meta.get("explanation", "")),
+                "provider": str(meta.get("provider", "curated_fallback")),
+                "model": str(meta.get("model", "deterministic")),
+                "fallback_used": bool(meta.get("fallback_used", True)),
                 "recommended_action": _get_action(seg, action_tier),
             })
         _store_cache("alerts_payload", shock, result)

@@ -1186,6 +1186,36 @@ body {
   font-weight: 600;
 }
 
+.alert-ai-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alert-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.alert-source-badge.live {
+  background: var(--accent-teal-soft);
+  color: var(--accent-teal);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.alert-source-badge.fallback {
+  background: var(--risk-amber-soft);
+  color: var(--risk-amber);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
 /* ══════════════════════════════════════════════════════════════
    MODEL PERFORMANCE
    ══════════════════════════════════════════════════════════════ */

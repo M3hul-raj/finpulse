@@ -84,8 +84,17 @@ def test_alerts_endpoint_caches_and_returns_mocked_explanations(client):
         "declining": False,
         "severity": "CRITICAL",
     }]
+    mock_meta = {
+        "Daily Wage": {
+            "explanation": "Mocked intervention plan.",
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "fallback_used": False,
+            "attempts": [{"provider": "gemini", "model": "gemini-3.5-flash-lite", "status": "ok"}],
+        }
+    }
     with patch("api_server.detect_anomalies", return_value=sample_alerts), \
-         patch("api_server.explain_all_alerts", return_value={"Daily Wage": "Mocked intervention plan."}) as mock_exp:
+         patch("api_server.explain_all_alerts_with_meta", return_value=mock_meta) as mock_exp:
         resp1 = client.get("/api/alerts?shock=0")
         resp2 = client.get("/api/alerts?shock=0")
 
@@ -96,8 +105,35 @@ def test_alerts_endpoint_caches_and_returns_mocked_explanations(client):
     assert data1 == data2
     assert len(data1) == 1
     assert data1[0]["explanation"] == "Mocked intervention plan."
+    assert data1[0]["provider"] == "gemini"
+    assert data1[0]["model"] == "gemini-3.5-flash-lite"
+    assert data1[0]["fallback_used"] is False
     # Second call served from cache without calling LLM again
     assert mock_exp.call_count == 1
+
+
+def test_alerts_endpoint_marks_offline_fallback_metadata(client, monkeypatch):
+    api_server._cache.pop("alerts_payload_0", None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    sample_alerts = [{
+        "segment": "Daily Wage",
+        "min_lower": 28.0,
+        "fhs_day1": 48.7,
+        "fhs_day30": 49.0,
+        "declining": False,
+        "severity": "CRITICAL",
+    }]
+    with patch("api_server.detect_anomalies", return_value=sample_alerts):
+        resp = client.get("/api/alerts?shock=0")
+
+    api_server._cache.pop("alerts_payload_0", None)
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert len(data) == 1
+    assert data[0]["provider"] == "curated_fallback"
+    assert data[0]["model"] == "deterministic"
+    assert data[0]["fallback_used"] is True
 
 
 def test_unknown_api_route_returns_json_404(client):

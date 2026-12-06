@@ -219,14 +219,22 @@ def explain_segment(alert: dict[str, Any], timeout: float | None = None) -> str:
     return explain_segment_with_meta(alert, timeout=timeout)["explanation"]
 
 
-def explain_all_alerts(alerts: list[dict[str, Any]], timeout: float | None = None) -> dict[str, str]:
-    """Return dict mapping segment name -> explanation string."""
+def explain_all_alerts_with_meta(
+    alerts: list[dict[str, Any]], timeout: float | None = None
+) -> dict[str, dict[str, Any]]:
+    """Return dict mapping segment name -> explanation metadata dict."""
     results = {}
     for alert in alerts:
         clean = _validate_alert(alert)
         print(f"  Generating AI explanation for: {clean['segment']}...")
-        results[clean["segment"]] = explain_segment(clean, timeout=timeout)
+        results[clean["segment"]] = explain_segment_with_meta(clean, timeout=timeout)
     return results
+
+
+def explain_all_alerts(alerts: list[dict[str, Any]], timeout: float | None = None) -> dict[str, str]:
+    """Return dict mapping segment name -> explanation string."""
+    meta_map = explain_all_alerts_with_meta(alerts, timeout=timeout)
+    return {seg: meta["explanation"] for seg, meta in meta_map.items()}
 
 
 if __name__ == "__main__":

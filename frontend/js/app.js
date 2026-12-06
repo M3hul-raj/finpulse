@@ -567,7 +567,17 @@ async function loadAlerts() {
           </div>
           <div class="alert-ai-card">
             <div class="alert-ai-content">
-              <strong>GenAI Intervention Plan:</strong>
+              ${(() => {
+                const isFallback = alert.fallback_used === true || alert.provider === 'curated_fallback';
+                const providerName = alert.provider === 'gemini' ? 'Gemini' :
+                                     alert.provider === 'groq' ? 'Groq' : 'Offline';
+                const heading = isFallback ? 'Offline Fallback Plan:' : 'GenAI Intervention Plan:';
+                const badgeText = isFallback
+                  ? 'Curated fallback · deterministic'
+                  : `${providerName}${alert.model ? ` · ${alert.model}` : ''}`;
+                const badgeClass = isFallback ? 'fallback' : 'live';
+                return `<div class="alert-ai-header"><strong>${heading}</strong><span class="alert-source-badge ${badgeClass}">${badgeText}</span></div>`;
+              })()}
               <ul style="margin-top: 8px; padding-left: 20px;">
                 ${alert.explanation.split(/(?<=\.)\s/).filter(s => s.trim().length > 3).map(s => `<li>${s.trim()}</li>`).join('')}
               </ul>
