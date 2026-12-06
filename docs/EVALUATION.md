@@ -7,7 +7,12 @@
 ## 1. One-Command Evaluation Reproduction
 
 ```bash
-python src/customer_generator.py --seed 42 && python src/ml_pipeline.py && python src/benchmark.py
+# Data (~5–8s) + ML pipeline & rolling-origin backtests (~2.5–5 min)
+python src/customer_generator.py --seed 42
+python src/ml_pipeline.py
+
+# Optional: scalar vs vectorized benchmark (~13 min; rewrites wall-clock timings)
+python src/benchmark.py
 ```
 
 All outputs are written to `model_results/`:
@@ -56,7 +61,7 @@ Evaluating the original 11 features on the same 730-day window (80/20 stratified
 
 ### 2.3 Rebuilt Evaluation (Customer-Grouped, Time-Aware Year 1 → Year 2, No Formula Features)
 - **Split:** Features extracted strictly from **Year 1** (`days 0..364`) predicting **Year 2** (`days 365..729`) `risk_tier` on disjoint 80/20 customers (plus 5-fold customer-grouped CV).
-- **Features Kept (non-formula):** `vel_max`, `max_drawdown`, `runway_mean` (all 10 direct FHS components, `fhs_std`, and `bal_*` / `vel_mean` / `pct_negative_days` / `income_regularity` excluded).
+- **Features Kept (non-formula):** `vel_max`, `max_drawdown`, `runway_mean` (`8` of the `11` original features — `bal_mean`, `bal_std`, `bal_trend`, `bal_cv`, `fhs_std`, `income_regularity`, `vel_mean`, `pct_negative_days` — plus `_fhs_mean` are excluded; `classification_report.json` also lists `fhs_mean` defensively in `excluded_label_defining_features`, though it is not a column in `features.csv`).
 
 | Model / Baseline | Test Accuracy (95% CI) | Test Macro F1 (95% CI) | 5-Fold CV Acc / Macro-F1 |
 |---|---|---|---|
@@ -68,7 +73,7 @@ Evaluating the original 11 features on the same 730-day window (80/20 stratified
 **Interpretation:** Even after temporal separation and dropping direct FHS formula inputs, `vel_max`, `max_drawdown`, and `runway_mean` still identify each customer's synthetic segment (`eta^2 = 0.9566` of FHS variance is explained by segment design parameters). Year-1 FHS Threshold Rule drops to `66.0%` because growing balances lower `spending_volatility` over time, shifting borderline customers upward in Year 2.
 
 ### 2.4 Genuine Forward-Looking Task: Predicting Future FHS Decline (`<= -2.0` Points)
-- **Split:** Strictly disjoint customers (`800` train / `200` test) **and** strictly future time checkpoints (`train t <= 510`, `test t in [540, 690]` for 30-day decline; `train t <= 390`, `test t in [420, 540]` for strictly non-overlapping 180-day decline). CIs computed via 1,000 **customer-cluster bootstrap** resamples.
+- **Split:** Strictly disjoint customers (`800` train / `200` test) **and** strictly future checkpoints `t` (`train t <= 510`, `test t in [540, 690]` for 30-day decline; `train t <= 390`, `test t in [420, 540]` for per-row non-overlapping 180-day decline). Note: on Task B (`disjoint180`), each row's feature window `[t-180, t)` and target window `[t, t+180)` share zero days, while across disjoint customers train labels (`t <= 390`, extending to day `570`) and test labels (`t >= 420`, starting day `420`) share calendar days `[420, 570)` with i.i.d. daily shocks (`p = 0.0027/day`). CIs computed via 1,000 **customer-cluster bootstrap** resamples.
 - **Task A — Next-30-Day FHS Decline (`FHS(t+30) - FHS(t) <= -2.0`, positive rate `15.8%`, `n_test = 1,200`):**
 
 | Model / Baseline | Accuracy (95% CI) | Macro F1 (95% CI) | ROC-AUC (95% CI) | PR-AUC |
@@ -93,20 +98,22 @@ Evaluating the original 11 features on the same 730-day window (80/20 stratified
 
 ## 3. Rolling-Origin Forecast Backtest
 
-Evaluated on the full **551-day** daily FHS series per segment across **23 expanding forecast origins** (`min_train = 180d`, `step = 15d`, `horizon = 30d`, `690` forecast points/segment). Live `/api/forecast` now runs **seasonal damped Holt-Winters (`m=30`, `180d` lookback)** (`hw_prod_180d_m30`).
+Evaluated on the full **551-day** daily FHS series per segment (`30/125` deterministically sampled customers/segment; inclusive `181`-point rolling FHS window `end_date - 180d .. end_date`) across **23 expanding forecast origins** (`min_train = 180d`, `step = 15d`, `horizon = 30d`, `690` forecast points/segment). Live `/api/forecast` runs **seasonal damped Holt-Winters (`m=30`, `180d` history)** (`hw_prod_180d_m30`) with a continuous uncertainty floor `σ = max(std(diff), 0.5)` (`1.96 × σ × √t`, replacing a former `< 0.5 -> 2.0` discontinuity; point forecasts and backtest metrics below are unaffected).
 
 ### 3.1 30-Day Horizon (`h = 1..30`) Mean Error Across All 8 Segments
 
 | Model | Mean MAE | Mean MAPE | Beats Naive (30d MAE) | Beats S-Naive 30d (30d MAE) |
 |---|---|---|---|---|
-| **Holt-Winters (`m=30`, damped, expanding)** | **`0.583`** | **`0.85%`** | **`8/8` (`+25.6%`)** | **`8/8`** |
-| **Live Production: Holt-Winters (`180d` window, `m=30`, damped)** | **`0.630`** | **`0.90%`** | **`8/8` (`+20.3%`)** | **`6/8`** |
-| Seasonal-Naive (`m=30`, monthly cycle) | `0.734` | `1.06%` | `4/8` | — |
-| Naive (last observation persistence) | `0.801` | `1.14%` | — | `4/8` |
-| Holt (unseasonal, expanding) | `0.852` | `1.21%` | `0/8` | `4/8` |
+| **Holt-Winters (`m=30`, damped, expanding)** | **`0.583`** | **`0.85%`** | **`8/8` (`+25.6%`*)** | **`8/8`** |
+| **Live Production: Holt-Winters (`180d` window, `m=30`, damped)** | **`0.630`** | **`0.90%`** | **`8/8` (`+20.3%`*)** | **`6/8`** |
+| Seasonal-Naive (`m=30`, monthly cycle) | `0.734` | `1.06%` | `5/8` | — |
+| Naive (last observation persistence) | `0.801` | `1.14%` | — | `3/8` |
+| Holt (unseasonal, expanding) | `0.852` | `1.21%` | `0/8` | `3/8` |
 | 7-day SMA | `0.947` | `1.33%` | `1/8` | `2/8` |
 | Seasonal-Naive (`m=7`, weekly) | `1.034` | `1.45%` | `0/8` | `1/8` |
-| Legacy Holt (`45d`, unseasonal `trend="add"`) | `1.060` | `1.51%` | `0/8` (`-31.3%`) | `2/8` |
+| Legacy Holt (`45d`, unseasonal `trend="add"`) | `1.060` | `1.51%` | `0/8` (`-31.3%`*) | `2/8` |
+
+*\*Percentages are the **mean of per-segment % MAE reductions** vs Naive (matching `forecast_metrics.json`). Pooled reduction computed directly from the Mean MAE column is `+27.2%` (expanding HW), `+21.4%` (live HW-180d), and `-32.2%` (legacy Holt 45d).*
 
 ### 3.2 Per-Segment 30-Day Horizon MAE / MAPE
 
@@ -135,9 +142,11 @@ Measured via `python src/benchmark.py` (`30` sampled vs `125` full customers per
 | Workload | Scalar 125c | Scalar 30c | Scalar Sampling Speedup | Vectorized 30c (125c) | Accuracy Impact (`30c` vs `125c`) |
 |---|---|---|---|---|---|
 | Heatmap (`compute_segment_fhs`) | `2.994s` | `0.947s` | **`3.16×`** | `0.278s` (`0.284s`) | Mean FHS MAE **`0.33`** pts, Max **`0.79`** pts (`Daily Wage`), Risk-tier agreement **`8/8`** |
-| Forecaster (`forecast_all_segments`, `180d`, `m=30`) | `676.59s` | `87.70s` | **`7.71×`** | `4.983s` (`5.747s`) | Hist FHS MAE **`0.56`** pts, Forecast MAE **`0.65`** pts (Max **`1.41`** on `Gig/Freelance`), Alert agreement **`1/1`** (`Daily Wage`) |
+| Forecaster (`forecast_all_segments`, `180d`, `m=30`) | `676.59s` | `87.70s` | **`7.71×`** | `4.983s` (`5.747s`) | Hist FHS MAE **`0.56`** pts, Forecast MAE **`0.65`** pts (Max **`1.41`** on `Gig/Freelance`), Alert agreement exact (`1/1` pre-fix snapshot; `0/0` post-fix*) |
 
-**Key Engineering Finding:** On the `180d` production lookback, sampling `30` vs `125` customers yields a real **`7.71×`** scalar speedup on forecasting (`676.59s -> 87.70s`) and **`3.16×`** on heatmap (`2.99s -> 0.95s`). Vectorizing `compute_fhs_matrix()` across customer columns gives a further **`17.60×`** speedup (`87.70s -> 4.98s` for `30c`; `5.75s` for all `125c`) with `0.00` numerical parity diff, so once vectorized, sampling only saves `1.15×` (`0.76s`).
+*\*Committed `model_results/sampling_benchmark.json` predates replacing the `< 0.5 -> 2.0` `residual_std` discontinuity with the continuous `0.5` floor; under the continuous floor, baseline (`shock=0`) yields `0` alerts on both `30c` and `125c` (still an exact match).*
+
+**Key Engineering Finding:** On the `180d` production lookback (`181`-point inclusive rolling FHS window), sampling `30` vs `125` customers yields a real **`7.71×`** scalar speedup on forecasting (`676.59s -> 87.70s`) and **`3.16×`** on heatmap (`2.99s -> 0.95s`). Vectorizing `compute_fhs_matrix()` across customer columns gives a further **`17.60×`** speedup (`87.70s -> 4.98s` for `30c`; `5.75s` for all `125c`) with `0.00` numerical parity diff, so once vectorized, sampling only saves `1.15×` (`0.76s`). The `30c` default is kept frozen to preserve exact parity with the committed rolling-origin backtest artifact.
 
 ---
 
