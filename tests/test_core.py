@@ -96,9 +96,23 @@ def test_vectorized_fhs_matches_scalar_compute_fhs(customer_data):
 
 def test_fhs_negative_balance_penalized():
     """A series with mostly negative balances should score lower than positive."""
-    good = pd.Series(np.abs(np.random.normal(50000, 5000, 730)))
-    bad  = pd.Series(-np.abs(np.random.normal(50000, 5000, 730)))
+    rng = np.random.default_rng(42)
+    good = pd.Series(np.abs(rng.normal(50000, 5000, 730)))
+    bad  = pd.Series(-np.abs(rng.normal(50000, 5000, 730)))
     assert compute_fhs(good) > compute_fhs(bad)
+
+
+def test_apply_shock_deepens_negative_balances():
+    """Stress shock must reduce positive balances and deepen negative (overdraft) balances."""
+    from api_server import _apply_shock
+
+    df = pd.DataFrame({
+        "date": pd.to_datetime(["2024-10-01", "2024-12-30", "2024-12-30", "2024-12-30"]),
+        "balance": [-1000.0, 1000.0, -1000.0, 0.0],
+    })
+    shocked = _apply_shock(df, 25)
+    assert shocked["balance"].tolist() == [-1000.0, 750.0, -1250.0, 0.0]
+    assert _apply_shock(df, 0)["balance"].tolist() == [-1000.0, 1000.0, -1000.0, 0.0]
 
 
 def test_risk_labels():
