@@ -22,9 +22,18 @@ function initTheme() {
   document.documentElement.setAttribute('data-theme', 'dark');
 }
 
-// ── DOM References ─────────────────────────────────────────────
+// ── DOM References & Escaping ──────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
+
+function escapeHTML(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // ── API Helpers ────────────────────────────────────────────────
 async function fetchJSON(endpoint) {
@@ -42,7 +51,12 @@ async function fetchJSONWithRetry(endpoint, maxRetries = 90, delay = 2500, onPro
   for (let i = 0; i <= maxRetries; i++) {
     try {
       const res = await fetch(`${API_BASE}${endpoint}`);
-      if (res.status === 202 || res.status === 502 || res.status === 503 || res.status === 504) {
+      const isRetryableStatus =
+        res.status === 202 ||
+        res.status === 408 ||
+        res.status === 429 ||
+        res.status >= 500;
+      if (isRetryableStatus) {
         if (i < maxRetries) {
           if (onProgress && i >= 6) {
             onProgress(i);
@@ -52,9 +66,18 @@ async function fetchJSONWithRetry(endpoint, maxRetries = 90, delay = 2500, onPro
         }
         throw new Error('Server computation timed out');
       }
-      if (!res.ok) throw new Error(`API Error: ${res.status}`);
+      if (!res.ok) {
+        const err = new Error(`API Error: ${res.status}`);
+        if (res.status >= 400 && res.status < 500) {
+          err.noRetry = true;
+        }
+        throw err;
+      }
       return await res.json();
     } catch (err) {
+      if (err && err.noRetry) {
+        throw err;
+      }
       if (i < maxRetries) {
         if (onProgress && i >= 6) {
           onProgress(i);
@@ -162,14 +185,14 @@ async function loadHeatmap() {
           const isSelected = seg.segment === state.selectedSegment ? 'active' : '';
 
           return `
-            <tr class="matrix-row ${isSelected}" data-segment="${seg.segment}">
-              <td style="font-weight:600;">${seg.segment}</td>
+            <tr class="matrix-row ${isSelected}" data-segment="${escapeHTML(seg.segment)}">
+              <td style="font-weight:600;">${escapeHTML(seg.segment)}</td>
               <td class="subscore-col"><span class="matrix-cell-badge ${getScoreBadgeClass(t)}">${t.toFixed(1)}</span></td>
               <td class="subscore-col"><span class="matrix-cell-badge ${getScoreBadgeClass(r)}">${r.toFixed(1)}</span></td>
               <td class="subscore-col"><span class="matrix-cell-badge ${getScoreBadgeClass(v)}">${v.toFixed(1)}</span></td>
               <td class="subscore-col"><span class="matrix-cell-badge ${getScoreBadgeClass(d)}">${d.toFixed(1)}</span></td>
               <td style="text-align:right;"><span class="matrix-fhs-cell risk-${riskClass}">${seg.fhs.toFixed(2)}</span></td>
-              <td style="text-align:center;"><span class="heatmap-badge" style="padding:2px 8px;font-size:10px;">${semanticLabel}</span></td>
+              <td style="text-align:center;"><span class="heatmap-badge risk-${riskClass}" style="padding:2px 8px;font-size:10px;">${semanticLabel}</span></td>
             </tr>
           `;
         }).join('')}
@@ -207,7 +230,7 @@ async function loadHeatmap() {
                         seg.risk_label === 'AMBER' ? 'var(--risk-amber)' : 'var(--risk-green)';
       return `
         <div class="scenario-comparison-item">
-          <div class="scenario-comparison-segment">${seg.segment}</div>
+          <div class="scenario-comparison-segment">${escapeHTML(seg.segment)}</div>
           <div class="scenario-comparison-values">
             <span class="scenario-comparison-baseline">${baseline.fhs.toFixed(1)}</span>
             <span class="scenario-comparison-shocked" style="color: ${riskColor}">${seg.fhs.toFixed(1)}</span>
@@ -483,11 +506,13 @@ function generateForecastSummary(segment, day1, day30, delta, minLower, maxUpper
   const textEl = $('#forecastSummaryText');
   summaryEl.style.display = 'flex';
 
-  const pctChange = ((delta / day1) * 100).toFixed(1);
+  const pctChange = day1 !== 0 ? ((delta / day1) * 100).toFixed(1) : '0.0';
   const direction = delta >= 0 ? 'increase' : 'decline';
+  const startRiskLabel = day1 < 35 ? 'RED' : day1 < 60 ? 'AMBER' : 'GREEN';
   const riskLabel = day30 < 35 ? 'RED' : day30 < 60 ? 'AMBER' : 'GREEN';
   const riskClass = riskLabel.toLowerCase();
   const riskWord = riskLabel === 'RED' ? 'Critical' : riskLabel === 'AMBER' ? 'At-Risk' : 'Healthy';
+  const zoneVerb = startRiskLabel === riskLabel ? 'remains in the' : 'transitions into the';
 
   // Check for declining trend in forecast
   const midpoint = Math.floor(fc.yhat.length / 2);
@@ -496,14 +521,14 @@ function generateForecastSummary(segment, day1, day30, delta, minLower, maxUpper
   const trendNote = secondHalf < firstHalf - 0.5 ? ' A downward trend is observed in the second half of the forecast window.' :
                     secondHalf > firstHalf + 0.5 ? ' A recovery trend is detected in the latter forecast period.' : '';
 
-  const shockNote = state.shock > 0 ? ` Under a <strong>${state.shock}% expense shock</strong> scenario,` : '';
+  const shockNote = state.shock > 0 ? ` Under a <strong>${state.shock}% balance shock</strong> scenario,` : '';
 
   textEl.innerHTML = `
-    <strong>30-Day Forecast Summary — ${segment}:</strong>${shockNote}
+    <strong>30-Day Forecast Summary — ${escapeHTML(segment)}:</strong>${shockNote}
     FHS is projected to ${direction} from <strong>${day1.toFixed(1)}</strong> to <strong>${day30.toFixed(1)}</strong>
     (${delta >= 0 ? '+' : ''}${pctChange}%) over the next 30 days.
     Range: <strong>${minLower.toFixed(1)}</strong> (worst-case) to <strong>${maxUpper.toFixed(1)}</strong> (best-case).
-    The segment remains in <span class="summary-risk ${riskClass}">${riskWord}</span> zone.${trendNote}
+    The segment ${zoneVerb} <span class="summary-risk ${riskClass}">${riskWord}</span> zone.${trendNote}
   `;
 }
 
@@ -527,7 +552,7 @@ async function loadAlerts() {
   if (alerts.length === 0) {
     banner.innerHTML = `
       <div class="alert-banner success">
-        No segments flagged for immediate intervention. All segments are healthy.
+        No forecast alerts triggered at ${state.shock}% shock (no segment breaches the &lt;35 worst-case bound or declines &gt;1.0 pt over 30 days). Review any At-Risk (35&ndash;59) segments on watch in the heatmap above, or apply a stress shock to simulate interventions.
       </div>
     `;
     list.innerHTML = '';
@@ -544,8 +569,8 @@ async function loadAlerts() {
     <div class="alert-card" id="alertCard${i}" style="animation-delay: ${i * 0.1}s">
       <div class="alert-card-header" onclick="toggleAlert(${i})">
         <div class="alert-card-left">
-          <span class="alert-severity-badge ${alert.severity.toLowerCase()}">${alert.severity}</span>
-          <span class="alert-segment-name">${alert.segment}</span>
+          <span class="alert-severity-badge ${escapeHTML(String(alert.severity).toLowerCase())}">${escapeHTML(alert.severity)}</span>
+          <span class="alert-segment-name">${escapeHTML(alert.segment)}</span>
         </div>
         <button class="alert-card-toggle" aria-label="Toggle details">▾</button>
       </div>
@@ -576,17 +601,17 @@ async function loadAlerts() {
                   ? 'Curated fallback · deterministic'
                   : `${providerName}${alert.model ? ` · ${alert.model}` : ''}`;
                 const badgeClass = isFallback ? 'fallback' : 'live';
-                return `<div class="alert-ai-header"><strong>${heading}</strong><span class="alert-source-badge ${badgeClass}">${badgeText}</span></div>`;
+                return `<div class="alert-ai-header"><strong>${heading}</strong><span class="alert-source-badge ${badgeClass}">${escapeHTML(badgeText)}</span></div>`;
               })()}
               <ul style="margin-top: 8px; padding-left: 20px;">
-                ${alert.explanation.split(/(?<=\.)\s/).filter(s => s.trim().length > 3).map(s => `<li>${s.trim()}</li>`).join('')}
+                ${String(alert.explanation ?? '').split(/(?<=\.)\s/).filter(s => s.trim().length > 3).map(s => `<li>${escapeHTML(s.trim())}</li>`).join('')}
               </ul>
             </div>
           </div>
           ${alert.recommended_action ? `
             <div class="alert-action" style="margin-top: 12px; padding: 10px 14px; background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.2); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-primary);">
               <strong style="color: var(--accent-purple); display: block; margin-bottom: 2px;">Recommended Action:</strong>
-              ${alert.recommended_action}
+              ${escapeHTML(alert.recommended_action)}
             </div>
           ` : ''}
         </div>
@@ -613,7 +638,7 @@ async function loadSegments() {
   state.segments = segments;
   const select = $('#segmentSelect');
   select.innerHTML = segments.map(s =>
-    `<option value="${s}" ${s === state.selectedSegment ? 'selected' : ''}>${s}</option>`
+    `<option value="${escapeHTML(s)}" ${s === state.selectedSegment ? 'selected' : ''}>${escapeHTML(s)}</option>`
   ).join('');
 }
 
@@ -640,11 +665,11 @@ function setupSlider() {
     if (val > 0) {
       warningEl.classList.add('visible');
       if (val <= 15) {
-        warningTextEl.textContent = `${val}% shock — mild inflation impact on household liquidity`;
+        warningTextEl.textContent = `${val}% balance shock — mild liquidity drawdown scenario`;
       } else if (val <= 30) {
-        warningTextEl.textContent = `${val}% shock — substantial expense and housing cost spike`;
+        warningTextEl.textContent = `${val}% balance shock — moderate trailing-balance reduction scenario`;
       } else {
-        warningTextEl.textContent = `${val}% shock — severe macroeconomic stress scenario`;
+        warningTextEl.textContent = `${val}% balance shock — severe macroeconomic stress scenario`;
       }
     } else {
       warningEl.classList.remove('visible');
@@ -866,7 +891,7 @@ function renderModelTab(tab, data, container) {
         <div style="margin-bottom:8px;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Non-Formula Feature Importance</div>
         ${fi.map(([name, imp]) => `
           <div class="feature-bar-wrap" style="margin-top:6px;display:flex;align-items:center;gap:12px;">
-            <span style="width:140px;font-size:12px;color:var(--text-primary);font-family:'JetBrains Mono',monospace;">${name}</span>
+            <span style="width:140px;font-size:12px;color:var(--text-primary);font-family:'JetBrains Mono',monospace;">${escapeHTML(name)}</span>
             <div style="flex:1;background:var(--bg-card);border:1px solid var(--border-subtle);height:8px;border-radius:4px;overflow:hidden;">
               <div class="feature-bar" style="width:${Math.min(100, Math.round(imp * 100))}%;height:100%;background:var(--accent-purple);"></div>
             </div>
@@ -875,7 +900,7 @@ function renderModelTab(tab, data, container) {
         `).join('')}
       </div>` : ''}
       <div style="margin-top:14px;padding:10px 12px;background:var(--bg-secondary);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);font-size:11px;color:var(--text-muted);line-height:1.5;">
-        <strong>Leakage Audit:</strong> ${audit.verdict || 'Same-window FHS-component classifier reproduces a deterministic rule.'}
+        <strong>Leakage Audit:</strong> ${escapeHTML(audit.verdict || 'Same-window FHS-component classifier reproduces a deterministic rule.')}
         ${fwdModels.random_forest ? `<br><strong>Forward Next-30d Decline (&le;-2 FHS, unseen customers &amp; future time):</strong> Majority Acc ${fmtPct(fwdModels.majority_class?.accuracy)} | Mean-Reversion Rule AUC ${fmtNum(fwdModels.threshold_rule?.roc_auc)} | LogReg AUC ${fmtNum(fwdModels.logistic_regression?.roc_auc)} | RF AUC ${fmtNum(fwdModels.random_forest?.roc_auc)}.` : ''}
       </div>
     `;
@@ -887,9 +912,9 @@ function renderModelTab(tab, data, container) {
 
     container.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:12px;font-size:12px;color:var(--text-muted);">
-        <div>${summary.evaluation_method || 'Rolling-origin expanding backtest (30-day horizon)'}</div>
-        <div>Live HW (180d, m=30) beats Naive: <strong style="color:var(--risk-green);">${summary.hw_prod_180d_wins_vs_naive || '—'}</strong></div>
-        <div>Legacy 45d Holt beat Naive: <strong style="color:var(--text-primary);">${summary.holt_legacy_45d_wins_vs_naive || '0/8'}</strong></div>
+        <div>${escapeHTML(summary.evaluation_method || 'Rolling-origin expanding backtest (30-day horizon)')}</div>
+        <div>Live HW (180d, m=30) beats Naive: <strong style="color:var(--risk-green);">${escapeHTML(summary.hw_prod_180d_wins_vs_naive || '—')}</strong></div>
+        <div>Legacy 45d Holt beat Naive: <strong style="color:var(--text-primary);">${escapeHTML(summary.holt_legacy_45d_wins_vs_naive || '0/8')}</strong></div>
       </div>
       <table class="metrics-table">
         <thead>
@@ -916,7 +941,7 @@ function renderModelTab(tab, data, container) {
             const best = minM === hwMae ? 'HW Live (m=30)' : minM === snMae ? 'S-Naive (30d)' : minM === nMae ? 'Naive' : 'Holt (45d)';
             return `
               <tr>
-                <td>${seg}</td>
+                <td>${escapeHTML(seg)}</td>
                 <td class="mono">${nMae.toFixed(3)}</td>
                 <td class="mono">${snMae.toFixed(3)}</td>
                 <td class="mono">${h45Mae.toFixed(3)}</td>
@@ -928,7 +953,7 @@ function renderModelTab(tab, data, container) {
           }).join('')}
         </tbody>
       </table>
-      ${summary.honest_finding ? `<div style="margin-top:10px;font-size:11px;color:var(--text-muted);line-height:1.5;">${summary.honest_finding}</div>` : ''}
+      ${summary.honest_finding ? `<div style="margin-top:10px;font-size:11px;color:var(--text-muted);line-height:1.5;">${escapeHTML(summary.honest_finding)}</div>` : ''}
     `;
   } else if (tab === 'clustering') {
     const cl = data.clustering || {};
@@ -980,7 +1005,7 @@ function renderModelTab(tab, data, container) {
             <span class="mono font-semibold" style="font-size:12px;color:var(--risk-green);">${(anova.eta_squared || 0.9566).toFixed(4)} (${etaPct}%)</span>
           </div>
           <div style="font-size:11px;color:var(--text-muted);line-height:1.4;">
-            Segment membership explains ${etaPct}% of the variance in FHS, confirming large, statistically meaningful differentiation.
+            Segment membership explains ${etaPct}% of the variance in FHS. ${escapeHTML(anova.note || 'Segments are simulated with distinct income/expense parameters; eta-squared quantifies the resulting design separation.')}
           </div>
         </div>
 

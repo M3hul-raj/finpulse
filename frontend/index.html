@@ -56,7 +56,7 @@
       <div class="scenario-toolbar">
         <div class="scenario-toolbar-label">
           <strong>Scenario Stress Testing</strong>
-          <span>Simulate macroeconomic expense shock</span>
+          <span>Simulate trailing balance shock</span>
         </div>
         <div class="scenario-presets">
           <button class="preset-btn active" data-shock="0">0% Baseline</button>
@@ -65,7 +65,7 @@
           <button class="preset-btn" data-shock="35">+35% Severe</button>
         </div>
         <div class="scenario-slider-box">
-          <input type="range" id="shockSlider" class="scenario-slider" min="0" max="50" value="0" step="5" aria-label="Simulate expense shock percentage">
+          <input type="range" id="shockSlider" class="scenario-slider" min="0" max="50" value="0" step="5" aria-label="Simulate trailing balance shock percentage">
           <div class="scenario-value">
             <span class="scenario-badge" id="shockValue">0%</span>
             <span class="scenario-label">shock</span>
@@ -154,7 +154,7 @@
         <div class="section-header-flex">
           <div>
             <h2>30-Day Forecast Studio</h2>
-            <div class="section-subtext">Seasonal damped Holt-Winters (m=30, 180-day window) with horizon-scaled uncertainty bands (SE × √t). See Validation tab for rolling-origin win/loss breakdown (loses at 1–7d short horizons on some segments).</div>
+            <div class="section-subtext">Seasonal damped Holt-Winters (m=30, 180-day history; 181-point rolling FHS window) with horizon-scaled uncertainty bands (1.96 × σ × √t, continuous σ floor 0.5). See Validation tab for rolling-origin win/loss breakdown (loses at 1–7d short horizons on some segments).</div>
           </div>
           <div class="forecast-controls">
             <select class="segment-select" id="segmentSelect" aria-label="Select segment for forecast">
@@ -201,7 +201,7 @@
         <div class="section-header-flex">
           <div>
             <h2>Early Warning Alerts & Interventions</h2>
-            <div class="section-subtext">Predictive Forward Risk · Flags segments where forecasted 95% worst-case bound breaches critical threshold (&lt;35).</div>
+            <div class="section-subtext">Predictive Forward Risk · Flags segments where forecasted 30-day worst-case bound breaches &lt;35 (CRITICAL) or projected FHS declines &gt;1.0 pt from day 1 to day 30 (WARNING).</div>
           </div>
         </div>
         <div id="alertsBanner"></div>

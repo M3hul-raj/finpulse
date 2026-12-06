@@ -535,83 +535,6 @@ body {
   width: 100%;
 }
 
-.heatmap-card {
-  position: relative;
-  border-radius: var(--radius-md);
-  padding: 16px;
-  cursor: pointer;
-  transition: var(--transition-default);
-  overflow: hidden;
-  border: 1px solid var(--card-border);
-  background: var(--bg-card);
-}
-
-.heatmap-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-lg);
-  opacity: 0;
-  transition: var(--transition-default);
-}
-
-.heatmap-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
-/* RED card */
-.heatmap-card.risk-red {
-  background: var(--bg-card);
-  border-color: var(--border-subtle);
-}
-.heatmap-card.risk-red:hover {
-  border-color: var(--risk-red);
-}
-
-/* AMBER card */
-.heatmap-card.risk-amber {
-  background: var(--bg-card);
-  border-color: var(--border-subtle);
-}
-.heatmap-card.risk-amber:hover {
-  border-color: var(--risk-amber);
-}
-
-/* GREEN card */
-.heatmap-card.risk-green {
-  background: var(--bg-card);
-  border-color: var(--border-subtle);
-}
-.heatmap-card.risk-green:hover {
-  border-color: var(--risk-green);
-}
-
-.heatmap-segment-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 6px;
-}
-
-.heatmap-fhs {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1;
-  margin-bottom: 2px;
-}
-
-.heatmap-card.risk-red .heatmap-fhs { color: var(--risk-red); }
-.heatmap-card.risk-amber .heatmap-fhs { color: var(--risk-amber); }
-.heatmap-card.risk-green .heatmap-fhs { color: var(--risk-green); }
-
-.heatmap-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
-
 .heatmap-badge {
   display: inline-flex;
   align-items: center;
@@ -624,17 +547,20 @@ body {
   text-transform: uppercase;
 }
 
-.heatmap-card.risk-red .heatmap-badge {
+.heatmap-badge.risk-red {
   background: rgba(239, 68, 68, 0.15);
   color: var(--risk-red);
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }
-.heatmap-card.risk-amber .heatmap-badge {
+.heatmap-badge.risk-amber {
   background: rgba(245, 158, 11, 0.15);
   color: var(--risk-amber);
+  border: 1px solid rgba(245, 158, 11, 0.35);
 }
-.heatmap-card.risk-green .heatmap-badge {
+.heatmap-badge.risk-green {
   background: rgba(34, 197, 94, 0.15);
   color: var(--risk-green);
+  border: 1px solid rgba(34, 197, 94, 0.35);
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -872,12 +798,6 @@ body {
   border: 1px solid rgba(6, 182, 212, 0.15);
   border-radius: var(--radius-lg);
   animation: fadeInUp 0.4s ease;
-}
-
-.forecast-summary-icon {
-  font-size: 20px;
-  flex-shrink: 0;
-  margin-top: 1px;
 }
 
 .forecast-summary-text {
@@ -1167,12 +1087,6 @@ body {
   padding: 16px 20px;
   display: flex;
   gap: 12px;
-}
-
-.alert-ai-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-  margin-top: 2px;
 }
 
 .alert-ai-content {
