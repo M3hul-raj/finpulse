@@ -65,17 +65,34 @@ def test_baseline_endpoints_serve_precomputed_cache_without_loading_csv(client):
         assert "raw_data" not in api_server._cache
 
 
+def test_alerts_endpoint_baseline_has_no_cliff_alerts(client):
+    api_server._cache.pop("alerts_payload_0", None)
+    resp = client.get("/api/alerts?shock=0")
+    assert resp.status_code == 200
+    assert resp.get_json() == []
+
+
 def test_alerts_endpoint_caches_and_returns_mocked_explanations(client):
     api_server._cache.pop("alerts_payload_0", None)
-    with patch("api_server.explain_all_alerts", return_value={"Daily Wage": "Mocked intervention plan."}) as mock_exp:
+    sample_alerts = [{
+        "segment": "Daily Wage",
+        "min_lower": 28.0,
+        "fhs_day1": 48.7,
+        "fhs_day30": 49.0,
+        "declining": False,
+        "severity": "CRITICAL",
+    }]
+    with patch("api_server.detect_anomalies", return_value=sample_alerts), \
+         patch("api_server.explain_all_alerts", return_value={"Daily Wage": "Mocked intervention plan."}) as mock_exp:
         resp1 = client.get("/api/alerts?shock=0")
         resp2 = client.get("/api/alerts?shock=0")
 
-    if resp1.status_code == 200:
-        data1 = resp1.get_json()
-        data2 = resp2.get_json()
-        assert data1 == data2
-        assert len(data1) >= 1
-        assert data1[0]["explanation"] == "Mocked intervention plan."
-        # Second call served from cache without calling LLM again
-        assert mock_exp.call_count == 1
+    api_server._cache.pop("alerts_payload_0", None)
+    assert resp1.status_code == 200
+    data1 = resp1.get_json()
+    data2 = resp2.get_json()
+    assert data1 == data2
+    assert len(data1) == 1
+    assert data1[0]["explanation"] == "Mocked intervention plan."
+    # Second call served from cache without calling LLM again
+    assert mock_exp.call_count == 1
