@@ -26,16 +26,10 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from customer_generator import SEGMENTS
 from fhs_calculator import (
-    compute_balance_trend,
-    compute_debt_ratio,
     compute_fhs,
     compute_fhs_matrix,
-    compute_income_regularity,
     compute_segment_fhs,
-    compute_spending_volatility,
-    get_risk_label,
 )
 from forecaster import FORECAST_DAYS, build_daily_fhs_series, forecast_all_segments
 
@@ -50,7 +44,6 @@ def _extract_customer_summary_row(
     cid: int,
     segment: str,
     bal_series: pd.Series,
-    include_rolling_fhs: bool = True,
 ) -> dict:
     """Compute summary behavioral features for one customer series."""
     balances = bal_series.to_numpy(dtype=np.float64)
@@ -83,12 +76,7 @@ def _extract_customer_summary_row(
     avg_daily_expense = float(np.mean(np.abs(neg_diffs))) if len(neg_diffs) > 0 else 1.0
     runway_mean = float(np.clip(bal_mean / (avg_daily_expense + 1e-9), 0.0, 365.0))
 
-    last_30 = balances[-30:] if n >= 30 else balances
-    prev_30 = balances[-60:-30] if n >= 60 else balances
-    last30_vs_prev30 = float(np.mean(last_30) - np.mean(prev_30))
-    recent_30d_drawdown = float(np.max(np.maximum.accumulate(last_30) - last_30)) if len(last_30) > 0 else 0.0
-
-    row = {
+    return {
         "customer_id": int(cid),
         "segment": segment,
         "bal_mean": round(bal_mean, 2),
@@ -101,28 +89,7 @@ def _extract_customer_summary_row(
         "pct_negative_days": round(pct_negative_days, 4),
         "max_drawdown": round(max_drawdown, 2),
         "runway_mean": round(runway_mean, 2),
-        "last30_vs_prev30": round(last30_vs_prev30, 2),
-        "recent_30d_drawdown": round(recent_30d_drawdown, 2),
     }
-
-    if include_rolling_fhs:
-        window_size = 180
-        step_size = 30
-        fhs_values = []
-        for start_idx in range(0, max(1, n - window_size + 1), step_size):
-            window = bal_series.iloc[start_idx:start_idx + window_size]
-            if len(window) >= 90:
-                fhs_values.append(compute_fhs(window))
-        if not fhs_values:
-            fhs_values = [compute_fhs(bal_series)]
-        fhs_mean_val = float(np.mean(fhs_values))
-        fhs_std = float(np.std(fhs_values)) if len(fhs_values) > 1 else 0.0
-        risk_tier = "High" if fhs_mean_val < 60 else ("Medium" if fhs_mean_val < 75 else "Low")
-        row["fhs_std"] = round(fhs_std, 4)
-        row["risk_tier"] = risk_tier
-        row["_fhs_mean"] = round(fhs_mean_val, 2)
-
-    return row
 
 
 def _engineer_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -152,7 +119,7 @@ def _engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
     rows = []
     for idx, cid in enumerate(pivot.columns):
-        row = _extract_customer_summary_row(cid, seg_map[cid], pivot[cid], include_rolling_fhs=False)
+        row = _extract_customer_summary_row(cid, seg_map[cid], pivot[cid])
         fhs_mean_val = float(fhs_means[idx])
         fhs_std_val = float(fhs_stds[idx])
         row["fhs_std"] = round(fhs_std_val, 4)
@@ -385,19 +352,18 @@ def _audit_and_train_classifiers(df: pd.DataFrame, features_df: pd.DataFrame) ->
     )
 
     # ── 2B. Rebuilt Audited Risk-Tier Evaluation (Year 1 -> Year 2, No Formula Features) ──
-    y1_rows, y2_fhs = [], []
+    y1_rows = []
     for cid in pivot.columns:
         s = pivot[cid]
         y1 = s.iloc[:365]
         y2 = s.iloc[365:]
-        r = _extract_customer_summary_row(cid, seg_map[cid], y1, include_rolling_fhs=False)
+        r = _extract_customer_summary_row(cid, seg_map[cid], y1)
         r["fhs_y1"] = compute_fhs(y1)
         fhs_y2_windows = [compute_fhs(y2.iloc[i:i + 180]) for i in range(0, len(y2) - 180 + 1, 30)]
         fhs_y2_mean = float(np.mean(fhs_y2_windows))
         r["tier_y1"] = "High" if r["fhs_y1"] < 60 else ("Medium" if r["fhs_y1"] < 75 else "Low")
         r["tier_y2"] = "High" if fhs_y2_mean < 60 else ("Medium" if fhs_y2_mean < 75 else "Low")
         y1_rows.append(r)
-        y2_fhs.append(fhs_y2_mean)
 
     df_y12 = pd.DataFrame(y1_rows)
     audited_cols = ["vel_max", "max_drawdown", "runway_mean"]  # No direct FHS formula inputs or bal_trend/inc_reg/pct_neg/fhs_std

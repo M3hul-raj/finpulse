@@ -113,7 +113,6 @@ function getScoreBadgeClass(val) {
 }
 
 // ══════════════════════════════════════════════════════════════
-// ══════════════════════════════════════════════════════════════
 // PORTFOLIO OVERVIEW (KPIs)
 // ══════════════════════════════════════════════════════════════
 async function loadPortfolio() {
@@ -193,7 +192,7 @@ async function loadHeatmap() {
 
   grid.appendChild(matrixWrap);
 
-  // ── Scenario Comparison (Gap 2 fix) ──
+  // ── Scenario Comparison ──
   const compEl = $('#scenarioComparison');
   if (state.shock > 0 && state.baselineHeatmap) {
     compEl.style.display = 'block';
@@ -475,7 +474,7 @@ async function loadForecast() {
   deltaEl.textContent = `${delta >= 0 ? '↑' : '↓'} ${delta.toFixed(1)}`;
   deltaEl.className = `forecast-kpi-delta ${delta >= 0 ? 'up' : 'down'}`;
 
-  // ── Forecast Text Summary (Gap 1 fix) ──
+  // ── Forecast Text Summary ──
   generateForecastSummary(segment, day1, day30, delta, minLower, maxUpper, fc);
 }
 

@@ -7,7 +7,6 @@ and performs rolling-origin forecast backtesting against naive & seasonal-naive.
 
 import json
 import os
-import sys
 
 import pytest
 

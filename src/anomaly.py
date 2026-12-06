@@ -16,7 +16,6 @@ def detect_anomalies(forecast_results: dict) -> list[dict]:
     alerts = []
     for seg, data in forecast_results.items():
         fc = data["forecast"]
-        hist = data["historical"]
 
         min_lower = float(fc["yhat_lower"].min())
         fhs_start = float(fc["yhat"].iloc[0])
