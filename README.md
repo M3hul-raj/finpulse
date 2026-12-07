@@ -1,4 +1,4 @@
-# FinPulse — NatWest Segment Risk Intelligence
+# <img src="docs/logo.svg" width="32" height="32" align="center" alt="FinPulse logo" /> FinPulse — NatWest Segment Risk Intelligence
 
 **Retail banking segment risk forecasting and stress-testing dashboard** that tracks a composite Financial Health Score (FHS) across 8 customer segments, runs 30-day seasonal damped Holt-Winters forecasts under interactive balance-shock scenarios, flags deteriorating segments, and generates intervention plans via a cross-provider LLM failover chain. Built to pair an interactive full-stack dashboard with reproducible, leakage-audited ML evaluation and rolling-origin backtesting.
 

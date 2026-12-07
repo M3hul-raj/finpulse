@@ -21,7 +21,8 @@
 | `docs/DEVELOPER_GUIDE.md` | This reference guide covering architecture, modules, frontend, tests, and data flow. |
 | `docs/EVALUATION.md` | Full leakage audit, Year-1 → Year-2 rebuild, forward decline tasks, 23-origin backtests, sampling benchmark, and statistical tests. |
 | `docs/REPRODUCIBILITY.md` | Claim-to-command verification index with OS-agnostic commands. |
-| `docs/dashboard-*.png` | Lightweight README screenshots (`dashboard-overview.png` at `0%` baseline, `dashboard-forecast-alerts.png` at `+25%` balance shock). |
+| `docs/logo.svg` | Brand pulse icon SVG (matches the inline navbar/favicon mark in `frontend/index.html`) used in `README.md`. |
+| `docs/dashboard-*.png` | HiDPI (`2×` Retina) README screenshots (`dashboard-overview.png` at `0%` baseline, `dashboard-forecast-alerts.png` at `+25%` balance shock). |
 | `scripts/record_demo.py` | Offline Playwright helper to capture a dashboard walkthrough video into `demo/` (uses bundled Chromium by default or `CHROME_PATH` env override; `playwright` is not a runtime dependency; legacy `demo/finpulse_demo.webm` was removed from git). |
 
 ---
