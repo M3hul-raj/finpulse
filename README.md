@@ -10,6 +10,15 @@
 
 **Docs:** [Evaluation & Methodology](docs/EVALUATION.md) · [Developer Guide](docs/DEVELOPER_GUIDE.md) · [Reproducibility Index](docs/REPRODUCIBILITY.md)
 
+![FinPulse dashboard overview showing portfolio KPIs and 8-segment FHS risk matrix](docs/dashboard-overview.png)
+
+<details>
+<summary><strong>Preview: +25% Balance Shock — 30-Day Forecast Studio &amp; Live GenAI Alert</strong></summary>
+
+![30-day seasonal Holt-Winters forecast and expanded Gemini intervention alert at +25% balance shock](docs/dashboard-forecast-alerts.png)
+
+</details>
+
 ---
 
 ## Architecture
