@@ -21,35 +21,26 @@ Retail banking segment risk forecasting and stress-testing dashboard with 30-day
 
 **Stack:** Python 3.14 · Flask · Gunicorn · NumPy / Pandas / SciPy · statsmodels · scikit-learn · Chart.js · Google Gemini & Groq APIs · Docker · Render
 
-```text
-                    ┌─────────────────────────────────────┐
-                    │         Browser (Frontend)          │
-                    │  HTML5 + CSS3 + JS + Chart.js       │
-                    └──────────────┬──────────────────────┘
-                                   │ HTTP / JSON
-                    ┌──────────────▼──────────────────────┐
-                    │       Flask API Server              │
-                    │       (src/api_server.py)           │
-                    │  /health · precomputed baseline     │
-                    │  lazy CSV load · input validation   │
-                    └──┬──────┬──────┬──────┬─────────────┘
-                       │      │      │      │
-          ┌────────────▼┐ ┌───▼────┐ ┌▼─────┐ ┌▼──────────────┐
-          │ Vectorized  │ │Forecast│ │Anomaly│ │ LLM Explainer │
-          │ FHS Engine  │ │ Engine │ │Detect.│ │Gemini ⇄ Groq  │
-          │ (math/stats)│ │(HW m=30│ │       │ │ + timeouts    │
-          │             │ │ 180d)  │ │       │ │ + fallback    │
-          └──────┬──────┘ └───┬────┘ └┬─────┘ └┬──────────────┘
-                 │            │       │        │
-          ┌──────▼────────────▼───────▼────────▼──┐
-          │   Offline Evaluation & Precompute     │
-          │ src/ml_pipeline.py & src/benchmark.py │
-          └──────────────────┬────────────────────┘
-                             │
-          ┌──────────────────▼────────────────────┐
-          │        data/historical.csv             │
-          │  730,000 synthetic rows (seed=42)     │
-          └────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    UI["Browser Frontend\nHTML5 / CSS3 / JS + Chart.js"]
+    API["Flask API Server — src/api_server.py\n/health · single-flight pool · LRU cache"]
+    CACHE[("model_results/*.json\nbaseline_cache.json + backtests")]
+    OFF["Offline Pipeline & Benchmark\nsrc/ml_pipeline.py · src/benchmark.py"]
+    CSV[("data/historical.csv\n730,000 synthetic rows · seed=42")]
+
+    subgraph Runtime ["Live Request Pipeline (shock > 0)"]
+        direction LR
+        FHS["FHS Engine\nfhs_calculator.py"] --> FC["Forecaster\nHW m=30, 180d"] --> AN["Anomaly Detector\nanomaly.py"] --> LLM["LLM Explainer\nGemini -> Groq -> fallback"]
+    end
+
+    UI <-->|"HTTP / JSON"| API
+    API -->|"shock=0 & metrics"| CACHE
+    API -->|"shock > 0 (202 async)"| Runtime
+    Runtime -.->|"lazy load"| CSV
+    CACHE ~~~ OFF
+    OFF -->|"writes"| CACHE
+    OFF -->|"reads"| CSV
 ```
 
 ---
