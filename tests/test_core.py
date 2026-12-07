@@ -96,9 +96,23 @@ def test_vectorized_fhs_matches_scalar_compute_fhs(customer_data):
 
 def test_fhs_negative_balance_penalized():
     """A series with mostly negative balances should score lower than positive."""
-    good = pd.Series(np.abs(np.random.normal(50000, 5000, 730)))
-    bad  = pd.Series(-np.abs(np.random.normal(50000, 5000, 730)))
+    rng = np.random.default_rng(42)
+    good = pd.Series(np.abs(rng.normal(50000, 5000, 730)))
+    bad  = pd.Series(-np.abs(rng.normal(50000, 5000, 730)))
     assert compute_fhs(good) > compute_fhs(bad)
+
+
+def test_apply_shock_deepens_negative_balances():
+    """Stress shock must reduce positive balances and deepen negative (overdraft) balances."""
+    from api_server import _apply_shock
+
+    df = pd.DataFrame({
+        "date": pd.to_datetime(["2024-10-01", "2024-12-30", "2024-12-30", "2024-12-30"]),
+        "balance": [-1000.0, 1000.0, -1000.0, 0.0],
+    })
+    shocked = _apply_shock(df, 25)
+    assert shocked["balance"].tolist() == [-1000.0, 750.0, -1250.0, 0.0]
+    assert _apply_shock(df, 0)["balance"].tolist() == [-1000.0, 1000.0, -1000.0, 0.0]
 
 
 def test_risk_labels():
@@ -318,6 +332,27 @@ def test_confidence_band_grows_with_horizon():
         assert day30_width > day1_width, (
             f"n={n_days}: Day 30 band width ({day30_width:.2f}) should be wider than day 1 ({day1_width:.2f})"
         )
+
+
+def test_residual_std_floor_is_continuous():
+    """Low-variance series below sigma=0.5 must use a continuous 0.5 floor without a jump to 2.0."""
+    from forecaster import forecast_segment
+
+    dates = pd.date_range("2024-01-01", periods=180, freq="D")
+    # Constant series -> raw diff std = 0.0 -> floored continuously at 0.5
+    flat = pd.Series(np.full(180, 50.0), index=dates)
+    fc_flat = forecast_segment(flat)
+    expected_margin_d30 = 1.96 * 0.5 * np.sqrt(30)
+    assert abs((fc_flat["yhat"].iloc[-1] - fc_flat["yhat_lower"].iloc[-1]) - expected_margin_d30) <= 0.02
+
+    # Alternating +/-0.24 -> diff std ~0.48 (just below 0.5) vs +/-0.26 -> diff std ~0.52 (just above 0.5)
+    t = np.arange(180)
+    below = pd.Series(60.0 + 0.24 * ((-1.0) ** t), index=dates)
+    above = pd.Series(60.0 + 0.26 * ((-1.0) ** t), index=dates)
+    w_below = forecast_segment(below)["yhat_upper"].iloc[-1] - forecast_segment(below)["yhat_lower"].iloc[-1]
+    w_above = forecast_segment(above)["yhat_upper"].iloc[-1] - forecast_segment(above)["yhat_lower"].iloc[-1]
+    assert w_below <= w_above + 0.05, f"Discontinuity detected across sigma=0.5: below={w_below:.2f}, above={w_above:.2f}"
+    assert abs(w_above - w_below) < 1.5, f"Unexpected jump across sigma=0.5: below={w_below:.2f}, above={w_above:.2f}"
 
 
 # ── API endpoint tests ───────────────────────────────────────────────────────

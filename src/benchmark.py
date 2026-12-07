@@ -80,11 +80,11 @@ def run_sampling_benchmark(df: pd.DataFrame, repeats: int = 3, save: bool = True
     t_vec_30, t_vec_125 = [], []
     for _ in range(repeats):
         t0 = time.perf_counter()
-        hm_sca_30 = _scalar_compute_segment_fhs(df, 30)
+        _ = _scalar_compute_segment_fhs(df, 30)
         t_sca_30.append(time.perf_counter() - t0)
 
         t0 = time.perf_counter()
-        hm_sca_125 = _scalar_compute_segment_fhs(df, None)
+        _ = _scalar_compute_segment_fhs(df, None)
         t_sca_125.append(time.perf_counter() - t0)
 
         t0 = time.perf_counter()
@@ -98,7 +98,7 @@ def run_sampling_benchmark(df: pd.DataFrame, repeats: int = 3, save: bool = True
     hm_diff = np.abs(hm_vec_30["fhs"].to_numpy() - hm_vec_125["fhs"].to_numpy())
     hm_label_agree = int((hm_vec_30["risk_label"] == hm_vec_125["risk_label"]).sum())
 
-    # 2. Forecaster runtime: scalar vs vectorized (30c/45d vs 125c/45d)
+    # 2. Forecaster runtime: scalar vs vectorized (30c vs 125c at LOOKBACK_DAYS)
     t0 = time.perf_counter()
     _ = _scalar_forecast_all_segments(df, 30, LOOKBACK_DAYS)
     dt_fc_sca_30 = time.perf_counter() - t0

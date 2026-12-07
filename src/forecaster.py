@@ -142,9 +142,12 @@ def forecast_segment_with_model(
 
     yhat = np.clip(forecast_values, 0.0, 100.0)
 
-    residual_std = float(np.std(series.diff().dropna())) if len(series) >= 2 else 2.0
-    if np.isnan(residual_std) or residual_std < 0.5:
-        residual_std = 2.0
+    min_sigma = 0.5
+    residual_std = float(np.std(series.diff().dropna())) if len(series) >= 2 else min_sigma
+    if np.isnan(residual_std):
+        residual_std = min_sigma
+    # Continuous floor removes the former <0.5 -> 2.0 jump discontinuity while preventing collapsed bands.
+    residual_std = max(residual_std, min_sigma)
 
     # Random-walk horizon uncertainty approximation: 1.96 * sigma * sqrt(t)
     horizon = np.arange(1, forecast_days + 1)

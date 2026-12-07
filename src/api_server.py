@@ -10,6 +10,8 @@ Cold-start & reliability features:
   - Dedicated /health and /api/health endpoints (alongside /api/segments)
 """
 
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import sys
@@ -25,7 +27,7 @@ from flask_cors import CORS
 from anomaly import detect_anomalies
 from fhs_calculator import compute_segment_fhs
 from forecaster import forecast_all_segments
-from llm_explainer import explain_all_alerts
+from llm_explainer import explain_all_alerts_with_meta
 
 app = Flask(__name__, static_folder=None)
 CORS(app)
@@ -74,10 +76,18 @@ def _get_action(segment: str, risk_label: str) -> str:
     return SEGMENT_ACTIONS.get((segment, risk_label), "Monitor and review at next scheduled assessment.")
 
 
-# ── Thread-safe Cache ────────────────────────────────────────────────────────
+# ── Thread-safe Bounded Cache & Single-Flight Executor ──────────────────────
+MAX_SHOCK_CACHE_ENTRIES = 6  # Non-baseline (shock > 0) entries kept per prefix
 _cache: dict = {}
+_shock_cache_order: dict[str, OrderedDict[int, None]] = {
+    "heatmap": OrderedDict(),
+    "forecasts": OrderedDict(),
+    "alerts_payload": OrderedDict(),
+}
 _locks: dict[str, threading.Lock] = {}
+_in_flight: set[str] = set()
 _global_lock = threading.Lock()
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="finpulse-worker")
 
 
 def _get_lock(key: str) -> threading.Lock:
@@ -86,6 +96,70 @@ def _get_lock(key: str) -> threading.Lock:
         if key not in _locks:
             _locks[key] = threading.Lock()
         return _locks[key]
+
+
+def _store_cache(prefix: str, shock_pct: int, value) -> None:
+    """Store payload in _cache; keep baseline (shock=0) pinned and LRU-evict excess shock > 0 entries."""
+    key = f"{prefix}_{shock_pct}"
+    with _global_lock:
+        _cache[key] = value
+        if shock_pct > 0 and prefix in _shock_cache_order:
+            order = _shock_cache_order[prefix]
+            order.pop(shock_pct, None)
+            order[shock_pct] = None
+            while len(order) > MAX_SHOCK_CACHE_ENTRIES:
+                oldest_shock, _ = order.popitem(last=False)
+                _cache.pop(f"{prefix}_{oldest_shock}", None)
+
+
+def _touch_cache(prefix: str, shock_pct: int) -> None:
+    """Mark a cached shock > 0 entry as most recently used."""
+    if shock_pct <= 0 or prefix not in _shock_cache_order:
+        return
+    with _global_lock:
+        order = _shock_cache_order[prefix]
+        if shock_pct in order:
+            order.move_to_end(shock_pct)
+
+
+def _schedule_compute(key: str, fn, shock_pct: int) -> bool:
+    """Submit fn(shock_pct) at most once concurrently for key. Returns True if newly scheduled."""
+    with _global_lock:
+        if key in _cache or key in _in_flight:
+            return False
+        _in_flight.add(key)
+
+    def _runner():
+        try:
+            fn(shock_pct)
+        except Exception as exc:
+            print(f"Background compute failed for {key}: {type(exc).__name__}: {exc}")
+        finally:
+            with _global_lock:
+                _in_flight.discard(key)
+
+    _executor.submit(_runner)
+    return True
+
+
+def _ensure_ready_or_schedule(prefix: str, fn, shock_pct: int):
+    """Return (cached_value, None) or (None, (flask_response, status_code))."""
+    key = f"{prefix}_{shock_pct}"
+    val = _cache.get(key)
+    if val is not None:
+        _touch_cache(prefix, shock_pct)
+        return val, None
+    if _ensure_baseline_cached(key):
+        val = _cache.get(key)
+        if val is not None:
+            return val, None
+    if "raw_data" not in _cache and not (DATA_DIR / "historical.csv").exists():
+        return None, (
+            jsonify({"error": "Synthetic dataset missing; run python src/customer_generator.py"}),
+            503,
+        )
+    _schedule_compute(key, fn, shock_pct)
+    return None, (jsonify({"status": "computing"}), 202)
 
 
 def _load_precomputed_baseline() -> bool:
@@ -145,12 +219,12 @@ def _load_data() -> pd.DataFrame:
 
 
 def _apply_shock(df: pd.DataFrame, shock_pct: int) -> pd.DataFrame:
-    """Apply an N% balance reduction over the trailing 30-day window."""
+    """Reduce balances by shock_pct% over the inclusive trailing 30-day cutoff (31 daily points, matching fhs_calculator.py)."""
     if shock_pct <= 0:
         return df
     df = df.copy()
     recent_mask = df["date"] >= (df["date"].max() - pd.Timedelta(days=30))
-    df.loc[recent_mask, "balance"] -= df.loc[recent_mask, "balance"] * (shock_pct / 100.0)
+    df.loc[recent_mask, "balance"] -= df.loc[recent_mask, "balance"].abs() * (shock_pct / 100.0)
     return df
 
 
@@ -163,7 +237,7 @@ def _get_forecasts(shock_pct: int) -> dict:
                 return _cache[key]
             print(f"Running forecasts (shock={shock_pct}%)...")
             df = _apply_shock(_load_data(), shock_pct)
-            _cache[key] = forecast_all_segments(df)
+            _store_cache("forecasts", shock_pct, forecast_all_segments(df))
     return _cache[key]
 
 
@@ -175,7 +249,7 @@ def _get_heatmap(shock_pct: int) -> pd.DataFrame:
             if shock_pct == 0 and _load_precomputed_baseline() and key in _cache:
                 return _cache[key]
             df = _apply_shock(_load_data(), shock_pct)
-            _cache[key] = compute_segment_fhs(df)
+            _store_cache("heatmap", shock_pct, compute_segment_fhs(df))
     return _cache[key]
 
 
@@ -205,6 +279,8 @@ def serve_index():
 
 @app.route("/<path:filepath>")
 def serve_static(filepath):
+    if filepath == "api" or filepath.startswith("api/"):
+        return jsonify({"error": f"Endpoint '/{filepath}' not found"}), 404
     return send_from_directory(FRONTEND_DIR, filepath)
 
 
@@ -234,12 +310,10 @@ def api_portfolio():
     if err:
         return err
 
-    key = f"heatmap_{shock}"
-    if not _ensure_baseline_cached(key):
-        threading.Thread(target=_get_heatmap, args=(shock,), daemon=True).start()
-        return jsonify({"status": "computing"}), 202
+    heatmap_df, pending = _ensure_ready_or_schedule("heatmap", _get_heatmap, shock)
+    if pending is not None:
+        return pending
 
-    heatmap_df = _cache[key]
     critical = int(len(heatmap_df[heatmap_df["risk_label"] == "RED"]))
     warning = int(len(heatmap_df[heatmap_df["risk_label"] == "AMBER"]))
     healthy = int(len(heatmap_df[heatmap_df["risk_label"] == "GREEN"]))
@@ -258,12 +332,10 @@ def api_heatmap():
     if err:
         return err
 
-    key = f"heatmap_{shock}"
-    if not _ensure_baseline_cached(key):
-        threading.Thread(target=_get_heatmap, args=(shock,), daemon=True).start()
-        return jsonify({"status": "computing"}), 202
+    heatmap_df, pending = _ensure_ready_or_schedule("heatmap", _get_heatmap, shock)
+    if pending is not None:
+        return pending
 
-    heatmap_df = _cache[key]
     result = []
     for _, row in heatmap_df.iterrows():
         result.append({
@@ -290,12 +362,10 @@ def api_forecast():
     if segment not in KNOWN_SEGMENTS:
         return jsonify({"error": f"Segment '{segment}' not found"}), 404
 
-    key = f"forecasts_{shock}"
-    if not _ensure_baseline_cached(key):
-        threading.Thread(target=_get_forecasts, args=(shock,), daemon=True).start()
-        return jsonify({"status": "computing"}), 202
+    forecasts, pending = _ensure_ready_or_schedule("forecasts", _get_forecasts, shock)
+    if pending is not None:
+        return pending
 
-    forecasts = _cache[key]
     if segment not in forecasts:
         return jsonify({"error": f"Segment '{segment}' not found"}), 404
 
@@ -325,25 +395,25 @@ def api_alerts():
     if err:
         return err
 
-    key = f"forecasts_{shock}"
-    if not _ensure_baseline_cached(key):
-        threading.Thread(target=_get_forecasts, args=(shock,), daemon=True).start()
-        return jsonify({"status": "computing"}), 202
+    forecasts, pending = _ensure_ready_or_schedule("forecasts", _get_forecasts, shock)
+    if pending is not None:
+        return pending
 
     alert_cache_key = f"alerts_payload_{shock}"
     with _get_lock(alert_cache_key):
         if alert_cache_key in _cache:
+            _touch_cache("alerts_payload", shock)
             return jsonify(_cache[alert_cache_key])
 
-        forecasts = _cache[key]
         alerts = detect_anomalies(forecasts)
-        explanations = explain_all_alerts(alerts)
+        explanations = explain_all_alerts_with_meta(alerts)
 
         result = []
         for alert in alerts:
             seg = str(alert["segment"])
             sev = str(alert["severity"])
             action_tier = "RED" if sev == "CRITICAL" else "AMBER"
+            meta = explanations.get(seg, {})
             result.append({
                 "segment": seg,
                 "severity": sev,
@@ -351,10 +421,13 @@ def api_alerts():
                 "fhs_day30": float(alert["fhs_day30"]),
                 "min_lower": float(alert["min_lower"]),
                 "declining": bool(alert["declining"]),
-                "explanation": str(explanations.get(seg, "")),
+                "explanation": str(meta.get("explanation", "")),
+                "provider": str(meta.get("provider", "curated_fallback")),
+                "model": str(meta.get("model", "deterministic")),
+                "fallback_used": bool(meta.get("fallback_used", True)),
                 "recommended_action": _get_action(seg, action_tier),
             })
-        _cache[alert_cache_key] = result
+        _store_cache("alerts_payload", shock, result)
         return jsonify(result)
 
 
@@ -382,11 +455,16 @@ def api_model_metrics():
 
 # ── Main (local development only) ────────────────────────────────────────────
 if __name__ == "__main__":
-    import webbrowser
+    host = os.getenv("HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "5000"))
+    url = f"http://{host}:{port}"
 
     print("=" * 60)
     print("  FinPulse API Server (Synthetic Simulation)")
-    print("  Dashboard: http://localhost:5000")
+    print(f"  Dashboard: {url}")
     print("=" * 60)
-    threading.Timer(1.0, lambda: webbrowser.open("http://localhost:5000")).start()
-    app.run(debug=False, port=5000, host="0.0.0.0")
+    if os.getenv("OPEN_BROWSER", "").strip().lower() in {"1", "true", "yes"}:
+        import webbrowser
+
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    app.run(debug=False, port=port, host=host)
