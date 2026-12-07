@@ -1,16 +1,12 @@
-# <img src="docs/logo.svg" width="32" height="32" align="center" alt="FinPulse logo" /> FinPulse — NatWest Segment Risk Intelligence
+# <img src="docs/logo.svg" width="32" height="32" align="absmiddle" alt="FinPulse logo" />&nbsp;FinPulse — NatWest Segment Risk Intelligence
 
-**Retail banking segment risk forecasting and stress-testing dashboard** that tracks a composite Financial Health Score (FHS) across 8 customer segments, runs 30-day seasonal damped Holt-Winters forecasts under interactive balance-shock scenarios, flags deteriorating segments, and generates intervention plans via a cross-provider LLM failover chain. Built to pair an interactive full-stack dashboard with reproducible, leakage-audited ML evaluation and rolling-origin backtesting.
+Retail banking segment risk forecasting and stress-testing dashboard with 30-day seasonal damped Holt-Winters forecasts, audited ML benchmarks, and Gemini/Groq failover.
 
-**Stack:** Python 3.14 · Flask · Gunicorn · NumPy / Pandas / SciPy · statsmodels · scikit-learn · Chart.js · Google Gemini & Groq APIs · Docker · Render
-
-> **Live Demo:** https://finpulse-natwest.onrender.com *(Render free tier — first load after idle takes ~30–60s while the instance wakes up).*
->
-> **Synthetic Data Notice:** All customer balance trajectories (`1,000` customers × `730` days = `730,000` rows across `8` segments) are **100% synthetic** (`src/customer_generator.py`, `seed=42`) — not real customer or NatWest data.
-
-**Docs:** [Evaluation & Methodology](docs/EVALUATION.md) · [Developer Guide](docs/DEVELOPER_GUIDE.md) · [Reproducibility Index](docs/REPRODUCIBILITY.md)
+**[Live Demo →](https://finpulse-natwest.onrender.com)** &nbsp;·&nbsp; [Evaluation](docs/EVALUATION.md) &nbsp;·&nbsp; [Developer Guide](docs/DEVELOPER_GUIDE.md) &nbsp;·&nbsp; [Reproducibility](docs/REPRODUCIBILITY.md) &nbsp;·&nbsp; [CI](https://github.com/M3hul-raj/finpulse/actions/workflows/tests.yml)
 
 ![FinPulse dashboard overview showing portfolio KPIs and 8-segment FHS risk matrix](docs/dashboard-overview.png)
+
+<sub>**Notice:** 100% synthetic data (`1,000` customers × `730` days = `730,000` rows, `seed=42`, `src/customer_generator.py`) — not real customer or NatWest data. Hosted on Render's free tier (~30–60s cold start after idle).</sub>
 
 <details>
 <summary><strong>Preview: +25% Balance Shock — 30-Day Forecast Studio &amp; Live GenAI Alert</strong></summary>
@@ -22,6 +18,8 @@
 ---
 
 ## Architecture
+
+**Stack:** Python 3.14 · Flask · Gunicorn · NumPy / Pandas / SciPy · statsmodels · scikit-learn · Chart.js · Google Gemini & Groq APIs · Docker · Render
 
 ```text
                     ┌─────────────────────────────────────┐
